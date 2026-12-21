@@ -1,4 +1,5 @@
 import _, { isEqual } from "lodash"
+import { boardLocked } from "./board-lock"
 import * as L from "lonna"
 import { globalScope } from "lonna"
 import * as uuid from "uuid"
@@ -188,6 +189,7 @@ export function existingConnectionHandler(
     let prevCoords: Coordinates = coordinateHelper.currentBoardCoordinates.get()
 
     function modifyConnection(preventAttach: boolean) {
+        if (boardLocked.get()) return
         const coords = coordinateHelper.currentBoardCoordinates.get()
         if (isEqual(coords, prevCoords)) {
             return

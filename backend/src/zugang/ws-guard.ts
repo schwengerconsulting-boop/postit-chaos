@@ -1,9 +1,10 @@
-import { AppEvent } from "../../../common/src/domain"
+import { AccessLevel, AppEvent } from "../../../common/src/domain"
 import { getBoard } from "../board-state"
 import { CUSTOMER_COLOR, adminNickname, customerNickname } from "./settings"
 import { isShareSessionValid, onShareTokenChanged } from "./share-tokens"
 import { isValidDrawing, MAX_DRAWING_POINTS, sanitizeLiveDrawing } from "../../../common/src/drawing"
 import { mayAccessBoard, WbAuth } from "./auth"
+import { getGuestSettings, onGuestSettingsChanged } from "./gast"
 
 const sockets = new Map<string, { auth: WbAuth; close: () => void }>()
 
@@ -27,13 +28,41 @@ onShareTokenChanged((boardId) => {
     }
 })
 
+// Gast-Einstellungen geändert -> offene Gast-Verbindungen dieses Boards schließen. Der Browser verbindet sich neu und
+// der Beitritt entscheidet dann frisch aus der Datenbank (nur ansehen / E-Mail-Adresse nötig).
+onGuestSettingsChanged((boardId) => {
+    for (const { auth, close } of sockets.values()) {
+        if (auth.role === "customer" && auth.boardId === boardId) close()
+    }
+})
+
 // Hash/UUID mit Endung (z. B. 3fa9….png); erstes Zeichen nie ein Punkt (kein "..", keine .part-Tempdateien).
 export const ASSET_ID_RE = /^[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}$/
 
-export async function canJoin(auth: WbAuth, boardId: string): Promise<boolean> {
+/**
+ * Zugriffsstufe beim Beitritt, entschieden aus der Datenbank (nie aus Cookie oder Browser):
+ * Admin "admin"; Gast "read-write", bei "Nur ansehen" "read-only". null = kein Zutritt (falsches Board, Link tot,
+ * oder das Board verlangt eine E-Mail-Adresse und die Sitzung hat keine).
+ */
+export async function joinAccessLevel(auth: WbAuth, boardId: string): Promise<AccessLevel | null> {
+    if (!mayAccessBoard(auth, boardId)) return null
+    if (auth.role === "admin") return "admin"
+    if (!(await isShareSessionValid(auth.boardId, auth.fp))) return null
+    const settings = await getGuestSettings(auth.boardId)
+    if (settings.requireEmail && !auth.email) return null
+    return settings.viewOnly ? "read-only" : "read-write"
+}
+
+/** Gast: Link noch gültig und, falls das Board eine E-Mail-Adresse verlangt, ist eine angegeben (frisch aus der DB). */
+export async function customerMayOpen(auth: Extract<WbAuth, { role: "customer" }>): Promise<boolean> {
+    return (await joinAccessLevel(auth, auth.boardId)) !== null
+}
+
+/** Darf der Gast gerade ändern? Admin immer; Gast nur, wenn das Board nicht auf "Nur ansehen" steht (frisch aus der DB). */
+export async function mayWrite(auth: WbAuth, boardId: string): Promise<boolean> {
+    if (auth.role === "admin") return true
     if (!mayAccessBoard(auth, boardId)) return false
-    if (auth.role === "customer") return isShareSessionValid(auth.boardId, auth.fp)
-    return true
+    return !(await getGuestSettings(auth.boardId)).viewOnly
 }
 
 export type GuardResult = { event: AppEvent; resync?: boolean } | { drop: true; resync?: boolean }

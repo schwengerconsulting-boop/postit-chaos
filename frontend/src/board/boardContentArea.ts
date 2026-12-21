@@ -1,4 +1,3 @@
-import _ from "lodash"
 import { Board } from "../../../common/src/domain"
 import { Rect } from "../../../common/src/geometry"
 
@@ -33,16 +32,6 @@ function setMinimumSizeKeepingCenter(rect: Rect, minimumSize: { width: number; h
         width,
         height,
     }
-}
-
-function clampIntoKeepingSize(rect: Rect, bounds: Rect) {
-    const minLeft = bounds.x
-    const minTop = bounds.y
-    const maxLeft = bounds.x + bounds.width - rect.width
-    const maxTop = bounds.y + bounds.height - rect.height
-    const x = _.clamp(rect.x, minLeft, maxLeft)
-    const y = _.clamp(rect.y, minTop, maxTop)
-    return { x, y, width: rect.width, height: rect.height }
 }
 
 function growToProportions(rect: Rect, proportions: { width: number; height: number }) {
@@ -82,12 +71,10 @@ export function boardContentArea(b: Board, viewPortDimensions: { width: number; 
     // Now we have the area of all items, let's add some margin
     itemsArea = addMargin(itemsArea, width * 0.2)
 
-    itemsArea = growToProportions(itemsArea, viewPortDimensions)
-
-    // Grow to at least the default size keeping center point
+    // Grow to at least the default size keeping center point. Vor dem Anpassen ans Seitenverhältnis, sonst verzerrt
+    // die Mindestgröße das Rechteck und der Inhalt steht nicht mittig (die Ansicht richtet sich nach der Breite).
     itemsArea = setMinimumSizeKeepingCenter(itemsArea, { width, height })
 
-    // Clamp to board limits
-    itemsArea = clampIntoKeepingSize(itemsArea, { x: 0, y: 0, width: b.width, height: b.height })
-    return itemsArea
+    // Kein Klemmen an den Board-Rand: die Scroll-Fläche reicht über den Rand hinaus, so bleibt der Inhalt mittig.
+    return growToProportions(itemsArea, viewPortDimensions)
 }

@@ -7,6 +7,7 @@ import { packItems } from "../item-packer"
 import { SubmenuProps } from "./ContextMenuView"
 import { canMove } from "../board-permissions"
 import { t } from "../../../../common/src/i18n"
+import { boardLocked } from "../board-lock"
 
 export function areaTilingMenu({ board, focusedItems, dispatch }: SubmenuProps) {
     const packables = L.view(focusedItems, (items) => {
@@ -19,7 +20,7 @@ export function areaTilingMenu({ board, focusedItems, dispatch }: SubmenuProps) 
         }
         return []
     })
-    const enabled = L.view(packables, (items) => items.some(canMove))
+    const enabled = L.view(packables, boardLocked, (items, locked) => !locked && items.some(canMove))
     const className = enabled.pipe(L.map((e) => (e ? "icon" : "icon disabled")))
 
     return L.view(

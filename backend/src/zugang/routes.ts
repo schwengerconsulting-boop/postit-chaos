@@ -4,17 +4,19 @@ import path from "path"
 import * as uuid from "uuid"
 import { CrdtEnabled, defaultBoardSize } from "../../../common/src/domain"
 import { addBoard, getBoard } from "../board-state"
+import { istVariante, nachrechnen, varianteOderNull, variantenErzeugen } from "../bild-varianten"
 import { withDBClient } from "../db"
 import { mayAccessBoard, resolveAuth, WbAuth } from "./auth"
-import { ADMIN_TTL_S, clearCookieHeader, CUSTOMER_TTL_S, sessionCookieHeader } from "./cookie-session"
+import { ADMIN_TTL_S, clearCookieHeader, CUSTOMER_TTL_S, readSessionCookie, sessionCookieHeader } from "./cookie-session"
+import { getGuestSettings, guestInfo, logGuestView, normalizeEmail, setGuestSettings } from "./gast"
 import { verifyPassword } from "./password"
 import { translate } from "../../../common/src/i18n"
 import { langCookieHeader, requestLanguage } from "./language"
-import { adminPage, BoardTile, loginPage, messagePage } from "./pages"
+import { adminPage, BoardTile, emailGatePage, loginPage, messagePage } from "./pages"
 import { FailureLimiter } from "./rate-limit"
 import { adminPasswordHash, publicUrl } from "./settings"
 import { ensureShareToken, getShareToken, resolveShareToken, revokeShareToken, rotateShareToken } from "./share-tokens"
-import { ASSET_ID_RE } from "./ws-guard"
+import { ASSET_ID_RE, customerMayOpen, mayWrite } from "./ws-guard"
 import {
     boardSnapshot,
     buildOverview,
@@ -25,6 +27,8 @@ import {
     touchAdminVisit,
 } from "./uebersicht"
 
+type WbCustomer = Extract<WbAuth, { role: "customer" }>
+
 declare global {
     namespace Express {
         interface Request {
@@ -34,6 +38,7 @@ declare global {
 }
 
 const MAX_ASSET_BYTES = 25 * 1024 * 1024
+const EMAIL_GATE_PATH = "/gast/email"
 const ipOf = (req: Request) => req.ip ?? req.socket.remoteAddress ?? "?"
 
 // Failed attempts: 5 per IP per 15 minutes, 40 in total (all IPs) per 15 minutes.
@@ -170,6 +175,11 @@ export function setupPublicRoutes(app: express.Express) {
                 .type("html")
                 .send(messagePage(requestLanguage(req), "msg.linkInvalidTitle", "msg.linkInvalidText"))
         }
+        // Eine schon angegebene E-Mail-Adresse bleibt in der Sitzung (gleiches Board, gleicher Link): kein erneutes Fragen.
+        const prev = readSessionCookie(req)
+        const email =
+            prev?.r === "customer" && prev.b === hit.boardId && prev.f === hit.fp && prev.m ? prev.m : undefined
+        // append (not setHeader): a `?lang=` cookie may already be queued on this response
         res.append(
             "Set-Cookie",
             sessionCookieHeader({
@@ -177,8 +187,11 @@ export function setupPublicRoutes(app: express.Express) {
                 b: hit.boardId,
                 f: hit.fp,
                 e: Math.floor(Date.now() / 1000) + CUSTOMER_TTL_S,
+                ...(email ? { m: email } : {}),
             }),
         )
+        const settings = await getGuestSettings(hit.boardId)
+        if (settings.requireEmail && !email) return res.redirect(303, EMAIL_GATE_PATH)
         res.redirect(303, `/b/${encodeURIComponent(hit.boardId)}`)
     })
 
@@ -288,6 +301,30 @@ export function setupProtectedRoutes(app: express.Express, assetsDir: string | n
         },
     )
 
+    // Gast-Einstellungen eines Boards (Nur ansehen, E-Mail-Adresse vor dem Öffnen) samt "Angesehen von".
+    app.get("/admin/boards/:id/gast", adminOnly, async (req, res) => {
+        if (!(await getBoardRow(String(req.params.id)))) return res.status(404).json({ error: "not found" })
+        noStore(res)
+        res.json(await guestInfo(String(req.params.id)))
+    })
+
+    app.post(
+        "/admin/boards/:id/gast",
+        adminOnly,
+        sameOrigin,
+        express.urlencoded({ extended: false, limit: "1kb" }),
+        async (req, res) => {
+            const flag = (v: unknown) => (v === "1" ? true : v === "0" ? false : undefined)
+            const settings = await setGuestSettings(String(req.params.id), {
+                viewOnly: flag(req.body?.viewOnly),
+                requireEmail: flag(req.body?.requireEmail),
+            })
+            if (!settings) return res.status(404).json({ error: "not found" })
+            if (wantsJson(req)) return res.json({ ok: true, ...settings })
+            res.redirect(303, "/")
+        },
+    )
+
     app.get("/b/:boardId", async (req, res) => {
         const boardId = String(req.params.boardId)
         if (!mayAccessBoard(req.wb!, boardId)) {
@@ -297,8 +334,57 @@ export function setupProtectedRoutes(app: express.Express, assetsDir: string | n
                 .send(messagePage(requestLanguage(req), "msg.noAccessTitle", "msg.noAccessText"))
         }
         if (req.wb!.role === "admin") touchAdminVisit(boardId).catch((e) => console.error("admin visit", e))
+        else {
+            // Gast: verlangt das Board eine E-Mail-Adresse und die Sitzung hat keine, kommt zuerst die Abfrage.
+            const settings = await getGuestSettings(boardId)
+            if (settings.requireEmail && !req.wb!.email) return res.redirect(303, EMAIL_GATE_PATH)
+            // Jedes Öffnen mit bekannter Adresse wird protokolliert ("Angesehen von").
+            if (req.wb!.email) await logGuestView(boardId, req.wb!.email)
+        }
         sendIndex(req, res)
     })
+
+    // Abfrage der E-Mail-Adresse vor dem Öffnen (nur Gäste; nur Formatprüfung, kein Code, keine Mail).
+    const gateGuest = async (req: Request, res: Response): Promise<WbCustomer | null> => {
+        const auth = req.wb!
+        if (auth.role !== "customer") {
+            res.redirect(303, "/")
+            return null
+        }
+        const settings = await getGuestSettings(auth.boardId)
+        if (!settings.requireEmail || auth.email) {
+            res.redirect(303, `/b/${encodeURIComponent(auth.boardId)}`)
+            return null
+        }
+        return auth
+    }
+    app.get(EMAIL_GATE_PATH, async (req, res) => {
+        const auth = await gateGuest(req, res)
+        if (!auth) return
+        noStore(res)
+        res.type("html").send(emailGatePage(requestLanguage(req)))
+    })
+    app.post(
+        EMAIL_GATE_PATH,
+        sameOrigin,
+        express.urlencoded({ extended: false, limit: "4kb" }),
+        async (req, res) => {
+            const auth = await gateGuest(req, res)
+            if (!auth) return
+            noStore(res)
+            const raw = typeof req.body?.email === "string" ? req.body.email : ""
+            const email = normalizeEmail(raw)
+            if (!email) {
+                return res
+                    .status(400)
+                    .type("html")
+                    .send(emailGatePage(requestLanguage(req), "guest.gateInvalid", raw.trim().slice(0, 254)))
+            }
+            const s = readSessionCookie(req)!
+            res.setHeader("Set-Cookie", sessionCookieHeader({ ...(s as any), m: email }))
+            res.redirect(303, `/b/${encodeURIComponent(auth.boardId)}`)
+        },
+    )
 
     if (assetsDir) setupAssets(app, assetsDir)
 }
@@ -313,22 +399,48 @@ async function boardHasAsset(boardId: string, assetId: string): Promise<boolean>
 const uploadedByCustomer = new Set<string>()
 
 function setupAssets(app: express.Express, dir: string) {
-    const assetHeaders = (res: Response) => {
+    // Asset-IDs sind Inhalts-Hashes und werden nie überschrieben: Original und Varianten dürfen dauerhaft im Browser bleiben.
+    const DAUERHAFT = "private, max-age=31536000, immutable"
+    const assetHeaders = (res: Response, cache: string) => {
         res.setHeader("Content-Security-Policy", "default-src 'none'; sandbox")
-        res.setHeader("Cache-Control", "private, max-age=3600")
+        res.setHeader("Cache-Control", cache)
     }
+
+    // Fehlende WebP-Varianten vorhandener Bilder nachrechnen (einmalig nach dem Update, danach nur Neues). Originale bleiben.
+    const t0 = Date.now()
+    nachrechnen(dir, (name) => ASSET_ID_RE.test(name))
+        .then((r) => {
+            if (r.erzeugt || r.ohne) {
+                console.log(`bild-varianten: ${r.erzeugt} created, ${r.ohne} without variant, ${r.assets} assets, ${Date.now() - t0} ms`)
+            }
+        })
+        .catch((e) => console.error("bild-varianten: recalculation failed", e))
 
     app.get("/assets/:id", async (req, res) => {
         const id = String(req.params.id)
         if (!ASSET_ID_RE.test(id)) return res.sendStatus(400)
+        // ?w=480|1440|voll: WebP-Variante (gleiche Zugriffsprüfung wie das Original)
+        const w = req.query.w
+        if (w !== undefined && !istVariante(w)) return res.sendStatus(400)
         const file = path.join(dir, id)
         if (!fs.existsSync(file)) return res.sendStatus(404)
         const auth = req.wb!
         if (auth.role === "customer") {
+            if (!(await customerMayOpen(auth))) return res.status(403).json({ error: "forbidden" })
             const ok = uploadedByCustomer.has(`${auth.boardId}/${id}`) || (await boardHasAsset(auth.boardId, id))
             if (!ok) return res.status(403).json({ error: "forbidden" })
         }
-        assetHeaders(res)
+        if (w !== undefined) {
+            const variante = varianteOderNull(dir, id, w)
+            if (variante) {
+                assetHeaders(res, DAUERHAFT)
+                return res.sendFile(variante, { dotfiles: "allow" })
+            }
+            // Variante noch nicht fertig (wird gerade vorgezogen) oder Bild nicht umrechenbar: Original, nicht dauerhaft merken.
+            assetHeaders(res, "private, no-cache")
+            return res.sendFile(file)
+        }
+        assetHeaders(res, DAUERHAFT)
         res.sendFile(file)
     })
 
@@ -336,6 +448,11 @@ function setupAssets(app: express.Express, dir: string) {
         const id = String(req.params.id)
         if (!ASSET_ID_RE.test(id)) return res.sendStatus(400)
         const auth = req.wb!
+        // Bilder hochladen ist Ändern: Gäste bei "Nur ansehen" nie (frisch aus der DB, nicht aus der Sitzung).
+        if (auth.role === "customer" && !(await mayWrite(auth, auth.boardId))) {
+            req.resume()
+            return res.status(403).json({ error: "forbidden" })
+        }
         const target = path.join(dir, id)
         const markUploaded = () => {
             if (auth.role === "customer") uploadedByCustomer.add(`${auth.boardId}/${id}`)
@@ -372,6 +489,7 @@ function setupAssets(app: express.Express, dir: string) {
                 if (err) return fail(500)
                 markUploaded()
                 res.sendStatus(200)
+                void variantenErzeugen(dir, id, true)
             })
         })
         req.pipe(out)

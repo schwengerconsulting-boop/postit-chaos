@@ -6,6 +6,7 @@ import { BoardFocus } from "./board-focus"
 import { onBoardItemDrag } from "./item-drag"
 import { Dispatch } from "../store/board-store"
 import { canMove } from "./board-permissions"
+import { boardLocked } from "./board-lock"
 
 type Horizontal = "left" | "right"
 type Vertical = "top" | "bottom"
@@ -35,9 +36,10 @@ export const SelectionBorder = ({
         }
     })
 
+    // Ecken zum Vergrößern nur, wenn das Element verschiebbar ist und das Schloss offen (board-lock.ts)
+    const resizable = L.view(item, boardLocked, (i, locked) => !i.hidden && canMove(i) && !locked)
     return L.view(
-        item,
-        (i) => !i.hidden && canMove(i),
+        resizable,
         (m) =>
             m ? (
                 <span className="selection-control" style={style}>

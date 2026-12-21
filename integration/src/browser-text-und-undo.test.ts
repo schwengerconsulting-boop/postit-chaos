@@ -66,6 +66,7 @@ async function openBoard(url: string) {
     await page.waitForSelector(".online .board")
     await page.waitForSelector("[data-itemid] .ql-editor")
     await page.waitForTimeout(500)
+    await page.click('[data-testid="tool-lock"]') // Board startet gesperrt; diese Tests prüfen Ziehen und Pfeiltasten
     return page
 }
 
@@ -147,7 +148,8 @@ describe("Text markieren im Bearbeitungsmodus", () => {
         await page.waitForTimeout(300)
         const sel = await selectedText(page)
         expect(sel.length).toBeGreaterThan(3)
-        expect(sel.length).toBeLessThan(40)
+        // ein Teil der ersten Zeile, nicht alles (Zeichenzahl hängt von der Startansicht/Zoomstufe ab)
+        expect(sel.length).toBeLessThan("Dies ist ein langer Beispieltext zum Markieren im Kasten".length)
         expect(await x(box)).toBe(x0)
         expect(await itemClass(box)).toContain("selected")
         expect(await activeIsEditor(page)).toBe(true)

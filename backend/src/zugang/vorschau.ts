@@ -143,7 +143,7 @@ export function renderPreviewSvg(items: Item[], opts: PreviewOptions = {}): stri
                 )
                 if (i.type === "image" && typeof i.assetId === "string" && SAFE_ASSET.test(i.assetId)) {
                     parts.push(
-                        `<image href="/assets/${i.assetId}" x="${r2(x)}" y="${r2(y)}" width="${r2(iw)}" height="${r2(ih)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`,
+                        `<image href="/assets/${i.assetId}?w=480" x="${r2(x)}" y="${r2(y)}" width="${r2(iw)}" height="${r2(ih)}" preserveAspectRatio="xMidYMid slice" clip-path="url(#${id})"/>`,
                     )
                 }
                 break

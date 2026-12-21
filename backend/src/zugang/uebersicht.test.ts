@@ -38,7 +38,7 @@ describe("Vorschau-SVG", () => {
         expect(a).toContain('fill="#8FE3DC"')
         expect(a).toContain('fill="#FDC4E7"')
         expect(a).toContain("<ellipse") // runde Form
-        expect(a).toContain('href="/assets/abc123.png"')
+        expect(a).toContain('href="/assets/abc123.png?w=480"')
         expect(a).toContain("<polyline")
         expect(a).toContain('fill="#0f766e"') // Kundenmarke
         expect(a).toContain("<rect") // Textbalken

@@ -11,6 +11,7 @@ import { openLinkDialog } from "../link-tools"
 import { Tool, ToolController } from "../tool-selection"
 import { ToolIcons } from "./tool-icons"
 import { t } from "../../../../common/src/i18n"
+import { boardLocked } from "../board-lock"
 
 type ToolDef = {
     name: Tool
@@ -43,6 +44,9 @@ export const MainToolBar = ({
     uploadImageFile: (file: File) => Promise<void>
 }) => {
     const tool = toolController.tool
+    // Leiste ein-/ausblendbar: auf schmalen Bildschirmen startet sie eingeklappt, damit das Board
+    // Platz hat. Eingeklappt bleiben nur Ein-/Ausblenden und das Schloss sichtbar; Tastenkürzel gehen weiter.
+    const toolbarCollapsed = L.atom(window.matchMedia?.("(max-width: 700px)").matches ?? false)
     const fileInput = L.atom<HTMLInputElement | null>(null)
 
     const startAdd = (name: Tool, create: () => Item, element: HarmajaChild) => () => {
@@ -103,7 +107,37 @@ export const MainToolBar = ({
     }
 
     return (
-        <div className="main-toolbar board-tool vertical" onMouseDown={(e: any) => e.stopPropagation()} onClick={(e: any) => e.stopPropagation()} data-testid="toolbar" role="toolbar" aria-label={t("tool.toolbar")}>
+        <div
+            className={L.view(toolbarCollapsed, (c) => `main-toolbar board-tool vertical ${c ? "collapsed" : ""}`)}
+            onMouseDown={(e: any) => e.stopPropagation()}
+            onClick={(e: any) => e.stopPropagation()}
+            data-testid="toolbar"
+            role="toolbar"
+            aria-label={t("tool.toolbar")}
+        >
+            <button
+                type="button"
+                className="wb-tool toggle"
+                data-tip={L.view(toolbarCollapsed, (c) => (c ? t("tool.show") : t("tool.hide")))}
+                aria-label={L.view(toolbarCollapsed, (c) => (c ? t("tool.show") : t("tool.hide")))}
+                aria-expanded={L.view(toolbarCollapsed, (c) => !c)}
+                data-testid="tool-toggle"
+                onClick={() => toolbarCollapsed.modify((c) => !c)}
+            >
+                {L.view(toolbarCollapsed, (c) => (c ? ToolIcons.expand : ToolIcons.collapse))}
+            </button>
+            <button
+                type="button"
+                className={L.view(boardLocked, (l) => `wb-tool lock ${l ? "locked" : "unlocked"}`)}
+                data-tip={L.view(boardLocked, (l) => (l ? t("tool.lockedTip") : t("tool.unlockedTip")))}
+                aria-label={L.view(boardLocked, (l) => (l ? t("tool.unlock") : t("tool.lock")))}
+                aria-pressed={boardLocked}
+                data-testid="tool-lock"
+                onClick={() => boardLocked.modify((l) => !l)}
+            >
+                {L.view(boardLocked, (l) => (l ? ToolIcons.lockClosed : ToolIcons.lockOpen))}
+            </button>
+            <span className="wb-sep" />
             {simple("select", t("tool.select"), "V", ToolIcons.select)}
             {simple("pan", t("tool.pan"), "H", ToolIcons.pan)}
             <span className="wb-sep" />

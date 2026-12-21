@@ -45,9 +45,22 @@ export function boardCoordinateHelper(
         return newCoordinates(a.x - b.x, a.y - b.y)
     }
 
+    // Die Scroll-Fläche hat ringsum ein Polster (board.scss), damit sich auch Inhalt am Board-Rand mittig zeigen
+    // lässt. Das Board beginnt darum um dieses Polster versetzt in der Scroll-Fläche.
+    function scrollPadding(): Coordinates {
+        const s = scrollElem.get()
+        if (!s) return origin
+        const style = getComputedStyle(s)
+        return newCoordinates(parseFloat(style.paddingLeft) || 0, parseFloat(style.paddingTop) || 0)
+    }
+
+    function getScrollContainerAbsolutePosition() {
+        const s = scrollElem.get()
+        return s ? offset(s) : origin
+    }
+
     function getBoardAbsolutePosition() {
-        const b = boardElem.get()
-        return b ? offset(b) : origin
+        return add(getScrollContainerAbsolutePosition(), scrollPadding())
     }
 
     function offset(el: HTMLElement): Coordinates {
@@ -79,10 +92,9 @@ export function boardCoordinateHelper(
     // Page coordinates of mouse pointer
     let currentPageCoordinates = L.atom(origin)
 
-    // Position on the viewport, with relation to the top-left corner of the board area.
-    // If board is scrolled to top left corner, the top-left corner of actual board area (excluding borders) will be at (0, 0)
+    // Position on the viewport, with relation to the top-left corner of the visible board area (scroll container).
     let currentBoardViewPortCoordinates = L.view(currentPageCoordinates, (pp) =>
-        subtract(pp, getBoardAbsolutePosition()),
+        subtract(pp, getScrollContainerAbsolutePosition()),
     )
 
     function pageCoordDiffToThisPoint(coords: PageCoordinates) {
@@ -171,5 +183,6 @@ export function boardCoordinateHelper(
         emToBoardPx,
         pxToEm,
         scrollByBoardCoordinates,
+        scrollPadding,
     }
 }

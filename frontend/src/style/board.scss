@@ -56,6 +56,15 @@
         > .scroll-container {
             height: 100%;
             overflow: auto;
+            // Polster über den Board-Rand hinaus: so lässt sich auch Inhalt am Rand mittig zeigen (Startansicht).
+            // Knapp unter der halben sichtbaren Fläche (Kopfzeile und Rand abgezogen), sonst wächst die Fläche über
+            // das Fenster hinaus und die Seite selbst scrollt. Die Koordinaten lesen das Polster aus dem berechneten
+            // Stil (board-coordinates.ts).
+            padding: calc(50vh - #{$header-height}) calc(50vw - 1rem);
+            // Kein Scroll-Anker: sonst verschiebt Chrome die Fläche, wenn sich beim Tippen die Höhe eines Elements
+            // ändert (Elemente liegen absolut, ein Anker hilft nie). Fiel vorher nicht auf, weil die Startansicht
+            // oft bei Scroll-Position 0 lag, dort ankert Chrome nicht.
+            overflow-anchor: none;
             background: $off-board-color;
             .border-container {
                 box-sizing: content-box;

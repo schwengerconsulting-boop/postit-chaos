@@ -6,6 +6,7 @@ import { Dispatch } from "../store/board-store"
 import { BoardFocus } from "./board-focus"
 import { findSelectedItemsAndConnections } from "./item-cut-copy-paste"
 import { installKeyboardShortcut } from "./keyboard-shortcuts"
+import { boardLocked } from "./board-lock"
 
 function updatePosition<T extends Rect>(board: Board, item: T, dx: number, dy: number): T {
     const margin = BOARD_ITEM_BORDER_MARGIN
@@ -35,6 +36,7 @@ export function itemMoveWithArrowKeysHandler(board: L.Property<Board>, dispatch:
     installKeyboardShortcut(
         (e) => ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key),
         (e) => {
+            if (boardLocked.get()) return
             const currentBoard = board.get()
             const itemsAndConnections = findSelectedItemsAndConnections(focus.get(), currentBoard)
             if (itemsAndConnections.items.length > 0 || itemsAndConnections.connections.length > 0) {

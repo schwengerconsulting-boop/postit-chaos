@@ -1,6 +1,7 @@
 import crypto from "crypto"
 import fs from "fs"
 import path from "path"
+import { variantenErzeugen } from "../bild-varianten"
 import { getConfig } from "../config"
 import { ApiError, ImageInfo } from "./convert"
 
@@ -51,5 +52,6 @@ export async function storeImage(buf: Buffer): Promise<ImageInfo> {
     if (storage.type !== "LOCAL") throw new ApiError(501, "notImplemented", "Image upload only with a local ASSETS_DIR")
     const assetId = `${crypto.createHash("sha256").update(buf).digest("hex").slice(0, 32)}.${parsed.ext}`
     await fs.promises.writeFile(path.join(storage.directory, assetId), buf)
+    void variantenErzeugen(storage.directory, assetId, true)
     return { assetId, width: parsed.width, height: parsed.height }
 }

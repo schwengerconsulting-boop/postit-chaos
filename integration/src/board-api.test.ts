@@ -362,6 +362,40 @@ describe("Bilder", () => {
         none.append("data", "{}")
         expect((await api("POST", `/boards/${b.id}/images`, undefined, { raw: none })).status).toBe(400)
     })
+
+    it("langsamer Upload: Board wird währenddessen entladen, Antwort ist trotzdem 201 mit dem neuen Bild", async () => {
+        // Regression: Der Server entlädt ein Board ohne Sitzung nach dem Speichern (jede Sekunde). Lief das während
+        // des Hochladens, legte der Server das Bild im neu geladenen Board an, las die Antwort aber aus dem alten
+        // Objekt und meldete 404 itemNotFound, obwohl das Bild da war.
+        const b = await newTestBoard()
+        const boundary = "wbgrenze" + Math.random().toString(36).slice(2)
+        const head = Buffer.from(
+            `--${boundary}\r\nContent-Disposition: form-data; name="data"\r\nContent-Type: application/json\r\n\r\n` +
+                JSON.stringify({ title: "Langsam", position: { x: 0, y: 0 }, geometry: { width: 100 } }) +
+                `\r\n--${boundary}\r\nContent-Disposition: form-data; name="resource"; filename="b.png"\r\nContent-Type: image/png\r\n\r\n`,
+        )
+        const tail = Buffer.concat([png(10, 10), Buffer.from(`\r\n--${boundary}--\r\n`)])
+        const body = new ReadableStream({
+            async start(c) {
+                c.enqueue(new Uint8Array(head))
+                await new Promise((r) => setTimeout(r, 2500)) // länger als ein Speicher-und-Entlade-Durchlauf
+                c.enqueue(new Uint8Array(tail))
+                c.close()
+            },
+        })
+        const r = await fetch(`${BASE}/v2/boards/${b.id}/images`, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": `multipart/form-data; boundary=${boundary}` },
+            body,
+            duplex: "half",
+        } as RequestInit)
+        const json: any = await r.json()
+        expect(r.status).toBe(201)
+        expect(json.type).toBe("image")
+        expect(json.data.title).toBe("Langsam")
+        const list = await api("GET", `/boards/${b.id}/items?type=image`)
+        expect(list.json.data.map((i: any) => i.id)).toEqual([json.id])
+    })
 })
 
 describe("Lesen, Paginierung, Ändern, Löschen", () => {

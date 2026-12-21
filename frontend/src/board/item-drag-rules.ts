@@ -10,13 +10,22 @@ export function isItemDragEnabled(
     id: string,
     onlyWhenSelected: boolean,
     isResizeHandle = false,
+    boardLocked = false,
 ): boolean {
+    // Schloss zu: nichts verschieben oder vergrößern (siehe board-lock.ts)
+    if (boardLocked) return false
     // Ausnahme: die Ecken zum Vergrößern. Dort gibt es keinen Text, sie müssen auch beim Tippen greifen.
     if (f.status === "editing" && f.itemId === id && !isResizeHandle) return false
     return isItemTouchDragEnabled(f, id, onlyWhenSelected)
 }
 
-export function isItemTouchDragEnabled(f: BoardFocus, id: string, onlyWhenSelected: boolean): boolean {
+export function isItemTouchDragEnabled(
+    f: BoardFocus,
+    id: string,
+    onlyWhenSelected: boolean,
+    boardLocked = false,
+): boolean {
+    if (boardLocked) return false
     return !onlyWhenSelected || getSelectedItemIds(f).has(id)
 }
 

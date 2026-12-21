@@ -169,3 +169,23 @@
         color: $black;
     }
 }
+
+#root.board-container header .read-only-hint {
+    display: inline-flex;
+    align-items: center;
+    margin-right: 0.8rem;
+    padding: 0.15rem 0.7rem;
+    border: 1px solid var(--c-line);
+    border-radius: var(--radius-btn);
+    color: var(--c-muted);
+    font-size: 0.85rem;
+    // Schmale Bildschirme: die Kopfzeile ist schon voll, der Hinweis schwebt unter ihr.
+    @media (max-width: $narrow-screen-breakpoint) {
+        position: fixed;
+        top: 3.4rem;
+        right: 0.6rem;
+        margin: 0;
+        background: var(--c-white);
+        z-index: $z-index-menu;
+    }
+}

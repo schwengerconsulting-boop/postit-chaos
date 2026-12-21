@@ -59,6 +59,11 @@
             max-height: calc(100vh - #{$header-height} - 4.4rem);
             overflow: visible;
 
+            // Eingeklappt: nur Ein-/Ausblenden und Schloss bleiben sichtbar
+            &.collapsed > :not(.toggle):not(.lock) {
+                display: none;
+            }
+
             .wb-sep {
                 width: 1.6rem;
                 height: 1px;
@@ -88,6 +93,11 @@
                 }
                 &.disabled {
                     opacity: 0.35;
+                }
+                // Schloss: offen fällt auf (Verschieben möglich), zu ist der Normalzustand
+                &.lock.unlocked {
+                    background: #f5a623;
+                    color: white;
                 }
                 // Tooltip rechts neben dem Symbol
                 &::after {

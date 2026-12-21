@@ -42,7 +42,7 @@ import { ContextMenuView } from "./contextmenu/ContextMenuView"
 import { CursorsView } from "./CursorsView"
 import * as G from "../../../common/src/geometry"
 import { imageUploadHandler, imageDropHandler } from "./image-upload"
-import { ImageView } from "./ImageView"
+import { BildAnsicht, ImageView } from "./ImageView"
 import { DrawingSvg, DrawingView, DRAWING_Z } from "./DrawingView"
 import { DrawLayer } from "./DrawLayer"
 import { CUSTOMER_COLOR } from "../../../common/src/colors"
@@ -51,6 +51,7 @@ import { cutCopyPasteHandler } from "./item-cut-copy-paste"
 import { itemDeleteHandler } from "./item-delete"
 import { itemDuplicateHandler } from "./item-duplicate"
 import { itemMoveWithArrowKeysHandler } from "./item-move-with-arrow-keys"
+import { boardLocked } from "./board-lock"
 import { itemSelectAllHandler } from "./item-select-all"
 import { withCurrentContainer } from "./item-setcontainer"
 import { itemUndoHandler } from "./item-undo-redo"
@@ -86,6 +87,7 @@ export const BoardView = ({
     assets: AssetStore
     dispatch: Dispatch
 }) => {
+    boardLocked.set(true) // jedes Öffnen eines Boards startet gesperrt (Schloss, board-lock.ts)
     const boardState = boardStore.state
     const board = boardState.pipe(
         L.map((s: BoardState) => s.board!),
@@ -154,7 +156,11 @@ export const BoardView = ({
             }
         })
     }
-    const uploadImageFile = imageUploadHandler(assets, coordinateHelper, onAdd, onURL)
+    const uploadImage = imageUploadHandler(assets, coordinateHelper, onAdd, onURL)
+    // Nur ansehen: Einfügen und Ablegen von Bildern tut nichts (der Server verweigert den Upload ohnehin).
+    const uploadImageFile = async (file: File) => {
+        if (canWrite(accessLevel.get())) await uploadImage(file)
+    }
 
     doOnUnmount.push(
         cutCopyPasteHandler(board, boardStore.crdtStore, focus, coordinateHelper, dispatch, uploadImageFile),
@@ -169,6 +175,13 @@ export const BoardView = ({
         toolController,
     )
     const { viewRect } = zoomControls
+    // Für die Bildvarianten: Sicht und Pixel je em erst, wenn Zoomen/Scrollen kurz ruht.
+    const bildAnsicht: L.Property<BildAnsicht> = viewRect.pipe(
+        L.changes,
+        L.debounce(150, componentScope()),
+        L.map((sicht: G.Rect) => ({ sicht, pxProEm: coordinateHelper.emToPagePx(1) })),
+        L.toProperty({ sicht: G.ZERO_RECT, pxProEm: 0 }, componentScope()),
+    )
 
     imageDropHandler(boardElement, assets, focus, uploadImageFile)
     itemCreateHandler(board, focus, latestNote, boardElement, onAdd)
@@ -457,6 +470,7 @@ export const BoardView = ({
                                 id,
                                 image: item as L.Property<Image>,
                                 assets,
+                                ansicht: bildAnsicht,
                                 board,
                                 isLocked,
                                 focus,

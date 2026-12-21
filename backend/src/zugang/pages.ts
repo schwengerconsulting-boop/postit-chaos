@@ -60,6 +60,7 @@ button,input,select{font:inherit;color:inherit}
 .menu button:hover{background:var(--c-green-tint)}
 .menu button[disabled]{color:#a4abb8;cursor:default;background:transparent}
 .menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.flags{color:var(--c-green-deep);font-size:12.5px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .leer{grid-column:1/-1;text-align:center;padding:72px 16px;color:var(--muted)}
 .leer strong{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
 .leer[hidden]{display:none}
@@ -68,6 +69,21 @@ dialog::backdrop{background:rgba(20,24,31,.45)}
 dialog form{padding:24px}
 dialog h2{margin:0 0 16px;font-size:19px}
 dialog .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+dialog#gast{width:min(560px,calc(100vw - 32px))}
+dialog#gast .sub{margin:-8px 0 16px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog#gast h3{font-size:15px;margin:22px 0 8px}
+.check{display:flex;gap:12px;align-items:flex-start;padding:10px 0;cursor:pointer}
+.check input{width:18px;height:18px;margin:3px 0 0;flex:none;accent-color:var(--c-green-deep)}
+.check b{display:block;font-weight:600}
+.check small{display:block;color:var(--muted);font-size:13.5px;line-height:1.45;margin-top:1px}
+.views{max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:var(--radius-btn)}
+.views table{width:100%;border-collapse:collapse;font-size:13.5px}
+.views th{position:sticky;top:0;background:var(--c-paper);text-align:left;font-weight:500;color:var(--muted)}
+.views th,.views td{padding:8px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.views tr:last-child td{border-bottom:0}
+.views td:first-child{word-break:break-all}
+.views .n{text-align:right;white-space:nowrap}
+.views .nix{padding:16px;color:var(--muted);text-align:center}
 .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);padding:11px 18px;background:var(--ink);color:#fff;border-radius:var(--radius-btn);opacity:0;pointer-events:none;transition:.2s;z-index:50;max-width:calc(100vw - 32px)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
@@ -130,6 +146,23 @@ export const messagePage = (lang: Lang, title: MessageKey, text: MessageKey) => 
     )
 }
 
+/** Asks a guest for an email address before the board opens. Format check only: no code, no mail. `error` is an i18n key. */
+export const emailGatePage = (lang: Lang, error?: MessageKey, value = "") => {
+    const t = translator(lang)
+    return layout(
+        lang,
+        `${t("guest.gateTitle")} – ${t("app.name")}`,
+        `<div class="login"><form class="box" method="post" action="/gast/email">
+${logo}
+<h1>${esc(t("guest.gateHeading"))}</h1><p>${esc(t("guest.gateText"))}</p>
+<label for="em">${esc(t("guest.gateLabel"))}</label>
+<input class="field" id="em" name="email" type="email" inputmode="email" autocomplete="email" maxlength="254" value="${esc(value)}" autofocus required>
+<button class="btn primary" type="submit">${esc(t("guest.gateSubmit"))}</button>
+${error ? `<p class="err" role="alert">${esc(t(error))}</p>` : ""}
+</form></div>`,
+    )
+}
+
 export type BoardTile = {
     id: string
     name: string
@@ -140,6 +173,13 @@ export type BoardTile = {
     neu: number
     svg: string | null // ready-made server-rendered SVG (no user text in it); null = loaded on demand
     leer: boolean
+    viewOnly: boolean
+    requireEmail: boolean
+}
+
+const gastFlags = (t: ReturnType<typeof translator>, b: BoardTile) => {
+    const f = [b.viewOnly ? t("overview.flagViewOnly") : "", b.requireEmail ? t("overview.flagEmail") : ""].filter(Boolean)
+    return f.length ? `<div class="flags">${esc(f.join(" · "))}</div>` : ""
 }
 
 const tileHtml = (lang: Lang, b: BoardTile) => {
@@ -147,15 +187,16 @@ const tileHtml = (lang: Lang, b: BoardTile) => {
     const untitled = t("common.untitled")
     const neuLabel = (n: number) => (n === 1 ? t("overview.newGuestComment") : t("overview.newGuestComments", { n }))
     const id = esc(encodeURIComponent(b.id))
-    return `<article class="tile${b.archived ? " archiviert" : ""}" data-id="${esc(b.id)}" data-name="${esc(b.name.toLowerCase())}" data-title="${esc(b.name || untitled)}" data-ts="${b.modifiedAt}" data-archived="${b.archived ? 1 : 0}"${b.svg === null ? " data-lazy=\"1\"" : ""}${b.shareUrl ? ` data-link="${esc(b.shareUrl)}"` : ""}>
+    return `<article class="tile${b.archived ? " archiviert" : ""}" data-id="${esc(b.id)}" data-name="${esc(b.name.toLowerCase())}" data-title="${esc(b.name || untitled)}" data-ts="${b.modifiedAt}" data-archived="${b.archived ? 1 : 0}" data-viewonly="${b.viewOnly ? 1 : 0}" data-requireemail="${b.requireEmail ? 1 : 0}"${b.svg === null ? " data-lazy=\"1\"" : ""}${b.shareUrl ? ` data-link="${esc(b.shareUrl)}"` : ""}>
 <a class="open" href="/b/${id}" aria-label="${esc(t("overview.openBoard", { name: b.name || untitled }))}"></a>
 <div class="thumb">${b.svg ?? ""}${b.leer ? `<div class="leer-hinweis">${esc(t("overview.stillEmpty"))}</div>` : ""}${b.neu > 0 ? `<span class="badge">${esc(neuLabel(b.neu))}</span>` : ""}</div>
-<div class="info"><div class="txt"><div class="name" title="${esc(b.name)}">${esc(b.name || untitled)}</div><div class="meta">${esc(t("overview.lastEdited", { when: b.modifiedLabel }))}</div></div>
+<div class="info"><div class="txt"><div class="name" title="${esc(b.name)}">${esc(b.name || untitled)}</div><div class="meta">${esc(t("overview.lastEdited", { when: b.modifiedLabel }))}</div>${gastFlags(t, b)}</div>
 <div class="more"><button type="button" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(t("overview.menuFor", { name: b.name || untitled }))}">&#8943;</button>
 <div class="menu" role="menu" hidden>
 <button type="button" role="menuitem" data-act="copy"${b.shareUrl ? "" : " disabled"}>${esc(t("overview.copyGuestLink"))}</button>
 <button type="button" role="menuitem" data-act="rotate">${esc(t("overview.renewGuestLink"))}</button>
 <button type="button" role="menuitem" data-act="revoke"${b.shareUrl ? "" : " disabled"}>${esc(t("overview.revokeGuestLink"))}</button>
+<button type="button" role="menuitem" data-act="gast">${esc(t("overview.guestAccess"))}</button>
 <hr>
 <button type="button" role="menuitem" data-act="rename">${esc(t("overview.rename"))}</button>
 <button type="button" role="menuitem" data-act="${b.archived ? "restore" : "archive"}">${esc(b.archived ? t("overview.restore") : t("overview.archiveAction"))}</button>
@@ -187,6 +228,13 @@ const scriptStrings = (lang: Lang) => {
         restored: t("overview.restored"),
         renamed: t("overview.renamed"),
         failed: t("overview.failed"),
+        guestSaved: t("guest.saved"),
+        guestNobody: t("guest.nobody"),
+        guestColEmail: t("guest.colEmail"),
+        guestColLastSeen: t("guest.colLastSeen"),
+        guestColViews: t("guest.colViews"),
+        guestLoading: t("guest.loading"),
+        guestLoadFailed: t("guest.loadFailed"),
     }).replace(/</g, "\\u003c")
 }
 
@@ -247,10 +295,30 @@ function act(a,t){
  if(a==='copy'){copy(t.dataset.link).then(function(){say(T.linkCopied)},function(){say(t.dataset.link)})}
  else if(a==='rotate'){if(confirm(T.confirmRenew))post('/admin/boards/'+encodeURIComponent(id)+'/share',{op:'rotate'}).then(function(r){copy(r.shareUrl).catch(function(){}).then(function(){done(T.linkRenewed)})},fail)}
  else if(a==='revoke'){if(confirm(T.confirmRevoke))post('/admin/boards/'+encodeURIComponent(id)+'/share',{op:'revoke'}).then(function(){done(T.linkRevoked)},fail)}
+ else if(a==='gast'){openGast(t)}
  else if(a==='rename'){rnTile=t;rnField.value=t.dataset.title===T.untitled?'':t.dataset.title;rn.showModal();rnField.select()}
  else if(a==='archive'){post('/admin/boards/'+encodeURIComponent(id)+'/archive',{archived:'1'}).then(function(){done(T.archived)},fail)}
  else if(a==='restore'){post('/admin/boards/'+encodeURIComponent(id)+'/archive',{archived:'0'}).then(function(){done(T.restored)},fail)}
 }
+var gs=document.getElementById('gast'),gsForm=gs.querySelector('form'),gsVo=gs.querySelector('input[name=viewOnly]'),gsRe=gs.querySelector('input[name=requireEmail]'),gsViews=document.getElementById('gast-views'),gsTile=null;
+function when(iso){return new Date(iso).toLocaleString(T.lang==='de'?'de-DE':'en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+function showViews(list){
+ gsViews.textContent='';
+ if(!list.length){var d=document.createElement('div');d.className='nix';d.textContent=T.guestNobody;gsViews.appendChild(d);return}
+ var tb=document.createElement('table'),hd=tb.createTHead().insertRow();
+ [T.guestColEmail,T.guestColLastSeen,T.guestColViews].forEach(function(h,i){var th=document.createElement('th');th.textContent=h;if(i===2)th.className='n';hd.appendChild(th)});
+ var body=tb.createTBody();
+ list.forEach(function(v){var r=body.insertRow();r.insertCell().textContent=v.email;r.insertCell().textContent=when(v.lastSeen);var c=r.insertCell();c.className='n';c.textContent=v.count});
+ gsViews.appendChild(tb)}
+function openGast(t){
+ gsTile=t;gs.querySelector('.sub').textContent=t.dataset.title;
+ gsVo.checked=t.dataset.viewonly==='1';gsRe.checked=t.dataset.requireemail==='1';gsViews.textContent=T.guestLoading;
+ gs.showModal();
+ fetch('/admin/boards/'+encodeURIComponent(t.dataset.id)+'/gast',{headers:{'Accept':'application/json'}}).then(function(r){if(!r.ok)throw new Error(r.status);return r.json()}).then(function(d){
+  if(gsTile!==t)return;gsVo.checked=d.viewOnly;gsRe.checked=d.requireEmail;showViews(d.views)
+ }).catch(function(){gsViews.textContent=T.guestLoadFailed})}
+gsForm.addEventListener('submit',function(e){e.preventDefault();if(!gsTile)return;
+ post('/admin/boards/'+encodeURIComponent(gsTile.dataset.id)+'/gast',{viewOnly:gsVo.checked?'1':'0',requireEmail:gsRe.checked?'1':'0'}).then(function(){gs.close();done(T.guestSaved)},fail)});
 rnForm.addEventListener('submit',function(e){e.preventDefault();var n=rnField.value.trim();if(!n||!rnTile)return;
  post('/admin/boards/'+encodeURIComponent(rnTile.dataset.id)+'/rename',{name:n}).then(function(){rn.close();done(T.renamed)},fail)});
 var nw=document.getElementById('neu');
@@ -287,6 +355,12 @@ ${boards.map((b) => tileHtml(lang, b)).join("\n")}
 <dialog id="rename"><form method="dialog"><h2>${esc(t("overview.renameDialog"))}</h2>
 <label for="rn" style="display:block;font-weight:500;margin-bottom:6px">${esc(t("common.name"))}</label>
 <input id="rn" class="field" name="name" type="text" maxlength="200" required autocomplete="off">
+<div class="actions"><button class="btn" type="button" data-close>${esc(t("common.cancel"))}</button><button class="btn primary" type="submit">${esc(t("common.save"))}</button></div></form></dialog>
+<dialog id="gast"><form method="dialog"><h2>${esc(t("guest.title"))}</h2><p class="sub"></p>
+<label class="check"><input type="checkbox" name="viewOnly"><span><b>${esc(t("guest.viewOnly"))}</b><small>${esc(t("guest.viewOnlyHint"))}</small></span></label>
+<label class="check"><input type="checkbox" name="requireEmail"><span><b>${esc(t("guest.requireEmail"))}</b><small>${esc(t("guest.requireEmailHint"))}</small></span></label>
+<h3>${esc(t("guest.viewedBy"))}</h3>
+<div id="gast-views" class="views"></div>
 <div class="actions"><button class="btn" type="button" data-close>${esc(t("common.cancel"))}</button><button class="btn primary" type="submit">${esc(t("common.save"))}</button></div></form></dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>`,
         script(lang),

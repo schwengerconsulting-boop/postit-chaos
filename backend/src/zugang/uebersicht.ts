@@ -6,6 +6,7 @@ import { renameBoardConvenienceColumnOnly } from "../board-store"
 import { yWebSocketServer } from "../board-yjs-server"
 import { inTransaction, withDBClient } from "../db"
 import { broadcastBoardEvent } from "../websocket-sessions"
+import { getAllGuestSettings } from "./gast"
 import { getAllShareTokens } from "./share-tokens"
 import { renderPreviewSvg } from "./vorschau"
 
@@ -172,6 +173,8 @@ export type OverviewTile = {
     neu: number
     svg: string | null // null = Vorschau noch nicht berechnet (archivierte Boards, wenn nicht angefordert)
     leer: boolean
+    viewOnly: boolean // Gastlink nur zum Ansehen
+    requireEmail: boolean // Gast gibt vor dem Öffnen seine E-Mail-Adresse an
 }
 
 /** Parallel mit begrenzter Breite (der DB-Pool hat 10 Verbindungen; ein Board-Laden braucht mehrere kurz nacheinander). */
@@ -196,7 +199,7 @@ const SNAPSHOT_PARALLEL = 6
  * Archivierte Boards bekommen ihre Vorschau nur mit `withArchived` (sonst höchstens aus dem Cache).
  */
 export async function buildOverview(publicBase: string, opts: { withArchived?: boolean; lang?: Lang } = {}): Promise<OverviewTile[]> {
-    const [rows, tokens] = await Promise.all([listBoardRows(), getAllShareTokens()])
+    const [rows, tokens, guest] = await Promise.all([listBoardRows(), getAllShareTokens(), getAllGuestSettings()])
     const base = publicBase.replace(/\/$/, "")
     const now = new Date()
     return mapLimit(rows, SNAPSHOT_PARALLEL, async (r) => {
@@ -213,6 +216,8 @@ export async function buildOverview(publicBase: string, opts: { withArchived?: b
             neu: snap ? countNewCustomer(snap.customerTimes, r.adminLastOpened) : 0,
             svg: snap ? snap.svg : null,
             leer: snap ? snap.empty : false,
+            viewOnly: guest.get(r.id)?.viewOnly ?? false,
+            requireEmail: guest.get(r.id)?.requireEmail ?? false,
         }
     })
 }

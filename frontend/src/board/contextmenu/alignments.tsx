@@ -15,6 +15,7 @@ import {
 import { SubmenuProps } from "./ContextMenuView"
 import { canMove } from "../board-permissions"
 import { t } from "../../../../common/src/i18n"
+import { boardLocked } from "../board-lock"
 
 const createSubMenuByAxis = (axis: Axis) => (props: SubmenuProps) => {
     return <div className={`submenu alignment ${axis}`}>{alignmentsSubMenu(axis, props)}</div>
@@ -24,7 +25,7 @@ export function alignmentsMenu(axis: Axis, props: SubmenuProps) {
     const hasItemsToAlign = L.view(props.focusedItems, (items) => items.items.length > 1)
     const hasItemsToDistribute = L.view(props.focusedItems, (items) => items.items.length > 2)
     const createSubmenu = createSubMenuByAxis(axis)
-    const enabled = L.view(props.focusedItems, (items) => items.items.some(canMove))
+    const enabled = L.view(props.focusedItems, boardLocked, (items, locked) => !locked && items.items.some(canMove))
 
     return L.combine(hasItemsToAlign, hasItemsToDistribute, (hasItemsToAlign, hasItemsToDistribute) => {
         return !hasItemsToAlign && !hasItemsToDistribute

@@ -83,6 +83,9 @@ export function BoardViewHeader({
             )}
             <span className="right-panel">
                 {L.view(accessLevel, (l) =>
+                    l === "read-only" ? <span className="read-only-hint">{t("header.viewOnly")}</span> : null,
+                )}
+                {L.view(accessLevel, (l) =>
                     l === "admin" ? (
                         <a
                             className="navigation"

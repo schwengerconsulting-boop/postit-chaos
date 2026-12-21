@@ -39,3 +39,17 @@ describe("Board-Drag im Bearbeitungsmodus", () => {
         expect(isBoardDragBlockedByEditing(selected, "a")).toBe(false)
     })
 })
+
+describe("Schloss (Board gesperrt)", () => {
+    it("gesperrt: weder Ziehen noch Vergrößern noch Touch-Ziehen", () => {
+        expect(isItemDragEnabled(selected, "a", true, false, true)).toBe(false)
+        expect(isItemDragEnabled(none, "a", false, false, true)).toBe(false)
+        expect(isItemDragEnabled(editing, "a", false, true, true)).toBe(false)
+        expect(isItemTouchDragEnabled(selected, "a", true, true)).toBe(false)
+    })
+    it("entsperrt: Verhalten wie ohne Schloss", () => {
+        expect(isItemDragEnabled(selected, "a", true, false, false)).toBe(true)
+        expect(isItemDragEnabled(editing, "a", false, true, false)).toBe(true)
+        expect(isItemTouchDragEnabled(selected, "a", true, false)).toBe(true)
+    })
+})

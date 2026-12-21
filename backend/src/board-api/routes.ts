@@ -32,6 +32,7 @@ import { dispatchApiEvent } from "./dispatch"
 import { storeImage } from "./images"
 import { Delta } from "./richtext"
 import { ensureShareToken, getShareToken, revokeShareToken, rotateShareToken } from "../zugang/share-tokens"
+import { guestInfo, setGuestSettings } from "../zugang/gast"
 import { publicUrl } from "../zugang/settings"
 import { BoardOverviewRow, getBoardRow, listBoardRows, neueKundenkommentare, renameBoard, setArchived } from "../zugang/uebersicht"
 
@@ -264,6 +265,34 @@ export function boardApiRouter(): express.Router {
         }),
     )
 
+    // Gast-Einstellungen: "viewOnly" (Gastlink nur zum Ansehen), "requireEmail" (Adresse vor dem Öffnen) und das
+    // Protokoll "views" (Angesehen von). Beides standardmäßig false.
+    r.get(
+        "/boards/:id/guest",
+        wrap(async (req, res) => {
+            const row = await boardRow(String(req.params.id))
+            res.json(await guestInfo(row.id))
+        }),
+    )
+    r.patch(
+        "/boards/:id/guest",
+        wrap(async (req, res) => {
+            const row = await boardRow(String(req.params.id))
+            const body = parseJsonBody(req) as Record<string, unknown>
+            const patch: { viewOnly?: boolean; requireEmail?: boolean } = {}
+            for (const k of ["viewOnly", "requireEmail"] as const) {
+                if (body[k] === undefined) continue
+                if (typeof body[k] !== "boolean") throw new ApiError(400, "invalidParameter", `${k}: true or false`)
+                patch[k] = body[k] as boolean
+            }
+            if (Object.keys(patch).length === 0) {
+                throw new ApiError(400, "invalidParameter", "provide viewOnly or requireEmail")
+            }
+            await setGuestSettings(row.id, patch)
+            res.json(await guestInfo(row.id))
+        }),
+    )
+
     r.post(
         "/boards/:id/share/rotate",
         wrap(async (req, res) => {
@@ -294,8 +323,8 @@ export function boardApiRouter(): express.Router {
             wrap(async (req, res) => {
                 const state = await loadBoard(String(req.params.id))
                 const built = buildItem(state.board, kind, parseJsonBody(req))
-                await addItem(state, built.item, built.delta)
-                await respondItem(req, res, state, built.item.id, 201)
+                const live = await addItem(state, built.item, built.delta)
+                await respondItem(req, res, live, built.item.id, 201)
             }),
         )
     }
@@ -307,8 +336,8 @@ export function boardApiRouter(): express.Router {
             wrap(async (req, res) => {
                 const state = await loadBoard(String(req.params.id))
                 const item = buildDrawingItem(api, parseJsonBody(req))
-                await addItem(state, item)
-                await respondItem(req, res, state, item.id, 201)
+                const live = await addItem(state, item)
+                await respondItem(req, res, live, item.id, 201)
             }),
         )
     }
@@ -335,8 +364,8 @@ export function boardApiRouter(): express.Router {
             }
             const info = await storeImage(file)
             const built = buildItem(state.board, "image", body, info)
-            await addItem(state, built.item)
-            await respondItem(req, res, state, built.item.id, 201)
+            const live = await addItem(state, built.item)
+            await respondItem(req, res, live, built.item.id, 201)
         }),
     )
 
@@ -387,18 +416,18 @@ export function boardApiRouter(): express.Router {
             const body = parseJsonBody(req)
             if (existing.type === "drawing") {
                 const update = buildDrawingPatch(existing, body)
-                await commit(state.board.id, (live) => {
+                const after = await commit(state.board.id, (live) => {
                     if (!live.board.items[itemId]) throw new ApiError(404, "itemNotFound", "Item not found")
                     if (Object.keys(update).length > 0) {
                         dispatchApiEvent(live, { action: "item.update", boardId: live.board.id, items: [{ id: itemId, ...update }] as any })
                     }
                 })
-                await respondItem(req, res, state, itemId, 200)
+                await respondItem(req, res, after, itemId, 200)
                 return
             }
             const patch = buildPatch(state.board, existing, kind, body)
             const doc = patch.delta ? await yWebSocketServer.docs.getYDocAndWaitForFetch(state.board.id) : null
-            await commit(state.board.id, (live) => {
+            const after = await commit(state.board.id, (live) => {
                 const current = live.board.items[itemId]
                 if (!current) throw new ApiError(404, "itemNotFound", "Item not found")
                 if (doc && patch.delta) applyDelta(doc, itemId, patch.delta)
@@ -412,7 +441,7 @@ export function boardApiRouter(): express.Router {
                 }
                 dispatchApiEvent(live, { action: "item.update", boardId: live.board.id, items })
             })
-            await respondItem(req, res, state, itemId, 200)
+            await respondItem(req, res, after, itemId, 200)
         }),
     )
 
@@ -436,15 +465,21 @@ export function boardApiRouter(): express.Router {
 }
 
 // ---------- gemeinsame Schritte ----------
-async function addItem(state: ServerSideBoardState, item: Item, delta?: Delta) {
+/** Liefert den Zustand, in dem das Element jetzt liegt; die Antwort muss daraus lesen (siehe respondItem). */
+async function addItem(state: ServerSideBoardState, item: Item, delta?: Delta): Promise<ServerSideBoardState> {
     const doc = delta && isTextItem(item) ? await yWebSocketServer.docs.getYDocAndWaitForFetch(state.board.id) : null
-    await commit(state.board.id, (live) => {
+    return await commit(state.board.id, (live) => {
         if (doc && delta) applyDelta(doc, item.id, delta)
         const event: PersistableBoardItemEvent = { action: "item.add", boardId: live.board.id, items: [item], connections: [] }
         dispatchApiEvent(live, event)
     })
 }
 
+/**
+ * Antwort mit dem Element. `state` muss der Zustand NACH der Änderung sein (Rückgabe von addItem/commit): Zwischen
+ * loadBoard und commit kann der Server das Board entladen und neu laden (z. B. während ein Bild hochlädt); im alten
+ * Objekt fehlt das neue Element dann, die Antwort war 404 itemNotFound, obwohl das Element angelegt war.
+ */
 async function respondItem(req: Request, res: Response, state: ServerSideBoardState, id: Id, status: number) {
     const { items } = await itemsWithText(state)
     const item = items.find((i) => i.id === id)

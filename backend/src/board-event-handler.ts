@@ -13,7 +13,7 @@ import { handleCommonEvent } from "./common-event-handler"
 import { MessageHandlerResult } from "./connection-handler"
 import { WS_HOST_DEFAULT, WS_HOST_LOCAL, WS_PROTOCOL } from "./host-config"
 import { obtainLock } from "./locker"
-import { canJoin, getSocketAuth, guardAppEvent } from "./zugang/ws-guard"
+import { getSocketAuth, guardAppEvent, joinAccessLevel } from "./zugang/ws-guard"
 import { addSessionToBoard, broadcastBoardEvent, getSession } from "./websocket-sessions"
 import { toBuffer, WsWrapper } from "./ws-wrapper"
 
@@ -78,12 +78,13 @@ export const handleBoardEvent =
             let board = (await getBoard(appEvent.boardId))!
 
             // Zugriffsstufe nach Rolle: Admin darf alles, Kunde bearbeitet nur sein Board (kein "admin"-Level:
-            // keine Zugriffsrechte, kein Umbenennen). Ourboards boardeigene accessPolicy wird nicht mehr ausgewertet.
-            if (!(await canJoin(auth, appEvent.boardId))) {
+            // keine Zugriffsrechte, kein Umbenennen); mit "Nur ansehen" am Board nur "read-only". Entschieden wird
+            // bei jedem Beitritt frisch aus der DB. Ourboards boardeigene accessPolicy wird nicht mehr ausgewertet.
+            const accessLevel = await joinAccessLevel(auth, appEvent.boardId)
+            if (!accessLevel) {
                 session.sendEvent({ action: "board.join.denied", boardId: appEvent.boardId, reason: "forbidden" })
                 return true
             }
-            const accessLevel = auth.role === "admin" ? "admin" : "read-write"
             await addSessionToBoard(board, socket, accessLevel, appEvent.initAtSerial)
             return true
         }
@@ -169,6 +170,11 @@ export const handleBoardEvent =
                     return true
                 }
                 case "asset.put.request": {
+                    // Bilder hochladen ist Ändern: bei "Nur ansehen" gibt es keine Upload-Adresse.
+                    if (!session.boardSession || !canWrite(session.boardSession.accessLevel)) {
+                        console.warn("Trying to upload an asset on a read-only board")
+                        return true
+                    }
                     const { assetId } = appEvent
                     const signedUrl = await getSignedPutUrl(assetId)
                     socket.send(toBuffer({ action: "asset.put.response", assetId, signedUrl }))

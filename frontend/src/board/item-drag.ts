@@ -3,6 +3,7 @@ import { Board, Connection, getConnection, getItem, Item, Point } from "../../..
 import { emptySet } from "../../../common/src/sets"
 import { BoardCoordinateHelper } from "./board-coordinates"
 import { BoardFocus, getSelectedItemIds } from "./board-focus"
+import { boardLocked } from "./board-lock"
 import { isItemDragEnabled, isItemTouchDragEnabled } from "./item-drag-rules"
 import { isSingleTouch } from "./touchScreen"
 
@@ -51,8 +52,13 @@ export function onBoardItemDrag(
     let dragStartPositions: Board
     let currentPos: { x: number; y: number } | null = null
 
-    const dragEnabled = L.view(focus, (f) => isItemDragEnabled(f, id, onlyWhenSelected, isResizeHandle))
-    const touchDragEnabled = L.view(focus, (f) => isItemTouchDragEnabled(f, id, onlyWhenSelected))
+    // Gesperrt hängen keine Zieh-Handler am Element: das Ziehen landet beim Board und schwenkt es.
+    const dragEnabled = L.view(focus, boardLocked, (f, locked) =>
+        isItemDragEnabled(f, id, onlyWhenSelected, isResizeHandle, locked),
+    )
+    const touchDragEnabled = L.view(focus, boardLocked, (f, locked) =>
+        isItemTouchDragEnabled(f, id, onlyWhenSelected, locked),
+    )
 
     // Im Bearbeitungsmodus darf ein Text-Drag (markierten Text ziehen) nicht zum Board-Drag
     // (Rahmen aufziehen / Board schieben) hochblubbern, das würde die Bearbeitung beenden.

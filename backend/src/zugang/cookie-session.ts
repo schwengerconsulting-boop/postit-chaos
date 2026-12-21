@@ -5,7 +5,8 @@ import { COOKIE_NAME, cookieSecure, signingKey } from "./settings"
 export type SessionPayload =
     | { r: "admin"; e: number }
     // f = Fingerprint des Gastlink-Tokens zum Zeitpunkt der Anmeldung; Rotation/Sperre macht ihn ungültig
-    | { r: "customer"; b: string; f: string; e: number }
+    // m = E-Mail-Adresse des Gasts (nur wenn das Board sie vor dem Öffnen verlangt hat; nicht bestätigt, nur Format geprüft)
+    | { r: "customer"; b: string; f: string; e: number; m?: string }
 
 export const ADMIN_TTL_S = 7 * 24 * 3600
 export const CUSTOMER_TTL_S = 30 * 24 * 3600
@@ -31,6 +32,7 @@ export function verifySession(value: string | undefined, nowS = Math.floor(Date.
         const p = JSON.parse(Buffer.from(body, "base64url").toString("utf8")) as SessionPayload
         if (p.r !== role || typeof p.e !== "number" || p.e < nowS) return null
         if (p.r === "customer" && (typeof p.b !== "string" || typeof p.f !== "string")) return null
+        if (p.r === "customer" && p.m !== undefined && (typeof p.m !== "string" || p.m.length > 254)) return null
         return p
     } catch {
         return null

@@ -35,38 +35,18 @@ export function boardScrollAndZoomHandler(
         L.toProperty(G.origin as { x: number; y: number }, componentScope()),
     )
 
-    const scrollAndZoom = L.combine(scrollPos, zoom, (s, zoom) => ({ ...s, zoom }))
-
-    const localStorageKey = L.view(
-        board,
-        (b) => b.id,
-        (id) => "scrollAndZoom." + id,
-    )
-
+    // Beim Öffnen immer den ganzen Inhalt eingepasst und mittig zeigen, keine gemerkte Position.
     const boardIsNonEmpty = board.pipe(L.map((b) => b.name !== ""))
-    L.view(scrollElement, boardElement, localStorageKey, boardIsNonEmpty, (el, be, key, neb) => ({ el, be, key, neb }))
+    const boardId = L.view(board, (b) => b.id)
+    L.view(scrollElement, boardElement, boardId, boardIsNonEmpty, (el, be, id, neb) => ({ el, be, id, neb }))
         .pipe(L.applyScope(componentScope()))
-        .forEach(({ el, be, key, neb }) => {
-            if (el && be && key && neb) {
-                const storedScrollAndZoom = localStorage[key]
+        .forEach(({ el, be, id, neb }) => {
+            if (el && be && id && neb) {
                 setTimeout(() => {
-                    if (storedScrollAndZoom) {
-                        const parsed = JSON.parse(storedScrollAndZoom)
-                        console.log("Restoring scroll and zoom for board from localStorage", parsed.x, parsed.x)
-                        zoom.set({ zoom: parsed.zoom, quickZoom: 1 })
-                        el.scrollTop = parsed.y
-                        el.scrollLeft = parsed.x
-                    } else {
-                        viewRect.set(boardContentArea(board.get(), viewRect.get()))
-                    }
+                    viewRect.set(boardContentArea(board.get(), viewRect.get()))
                 }, 0) // Need to wait for first render to have correct size. Causes a little flicker.
             }
         })
-
-    scrollAndZoom.pipe(L.changes, L.debounce(100), L.applyScope(componentScope())).forEach((s) => {
-        //console.log("Store position for board", localStorageKey.get())
-        localStorage[localStorageKey.get()] = JSON.stringify({ ...s, zoom: s.zoom.zoom * s.zoom.quickZoom })
-    })
 
     const changes = L.merge(
         L.fromEvent(window, "resize"),
@@ -93,16 +73,32 @@ export function boardScrollAndZoomHandler(
         L.cached(componentScope()),
     )
 
+    const MAX_ZOOM = 10
+    const MIN_ZOOM = 0.1
+
     const viewRect = L.atom(viewRectProp, (newRect) => {
         const currentRect = viewRectProp.get()
         const factor = newRect.width / currentRect.width
-        zoom.modify((z) => ({ ...z, quickZoom: z.quickZoom / factor }))
+        let target = { x: newRect.x, y: newRect.y }
+        if (factor !== 1 && isFinite(factor) && factor > 0) {
+            // Zoom direkt setzen statt über quickZoom (CSS-Transform): solange der Transform gilt, zählt das Polster
+            // rechts/unten nicht zur Scroll-Fläche, und der Browser klemmt die Position (Inhalt am Rand nicht mittig).
+            const before = zoom.get()
+            const oldZoom = before.zoom * before.quickZoom
+            const newZoom = clamp(oldZoom / factor, MIN_ZOOM, MAX_ZOOM)
+            zoom.set({ zoom: newZoom, quickZoom: 1 })
+            // Greift die Zoom-Grenze, ist die Sicht größer/kleiner als gewünscht: um die gewünschte Mitte legen.
+            const width = (currentRect.width * oldZoom) / newZoom
+            const height = (currentRect.height * oldZoom) / newZoom
+            target = {
+                x: newRect.x + newRect.width / 2 - width / 2,
+                y: newRect.y + newRect.height / 2 - height / 2,
+            }
+        }
 
-        const newX = coordinateHelper.emToBoardPx(newRect.x) / factor
-        const newY = coordinateHelper.emToBoardPx(newRect.y) / factor
-
-        scrollElement.get()!.scrollLeft = newX
-        scrollElement.get()!.scrollTop = newY
+        const padding = coordinateHelper.scrollPadding()
+        scrollElement.get()!.scrollLeft = padding.x + coordinateHelper.emToPagePx(target.x)
+        scrollElement.get()!.scrollTop = padding.y + coordinateHelper.emToPagePx(target.y)
     })
 
     function wheelZoomHandler(event: WheelEvent) {
@@ -133,9 +129,6 @@ export function boardScrollAndZoomHandler(
             }
         }
     }
-
-    const MAX_ZOOM = 10
-    const MIN_ZOOM = 0.1
 
     zoom.pipe(L.changes, L.debounce(50, componentScope())).forEach((z) => {
         if (z.quickZoom !== 1 && !scaleStart) {

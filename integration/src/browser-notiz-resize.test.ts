@@ -85,6 +85,7 @@ describe("Notiz vergrößern nach dem Tippen", () => {
         await page.waitForSelector(".online .board")
         await page.waitForSelector("[data-itemid] .ql-editor")
         await page.waitForTimeout(500)
+        await page.click('[data-testid="tool-lock"]') // Board startet gesperrt, gesperrt gibt es keine Vergrößern-Ecken
         const id = await page.locator("[data-itemid]").filter({ hasText: "Hallo" }).first().getAttribute("data-itemid")
         const note = page.locator(`[data-itemid="${id}"]`)
         const b0 = await note.boundingBox()
