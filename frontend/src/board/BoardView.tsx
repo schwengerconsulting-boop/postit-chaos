@@ -52,6 +52,8 @@ import { itemDeleteHandler } from "./item-delete"
 import { itemDuplicateHandler } from "./item-duplicate"
 import { itemMoveWithArrowKeysHandler } from "./item-move-with-arrow-keys"
 import { boardLocked } from "./board-lock"
+import { isWithinTapSlop } from "./double-tap"
+import { getSingleTouch } from "./touchScreen"
 import { itemSelectAllHandler } from "./item-select-all"
 import { withCurrentContainer } from "./item-setcontainer"
 import { itemUndoHandler } from "./item-undo-redo"
@@ -257,6 +259,15 @@ export const BoardView = ({
         }
     }
 
+    let touchStart: Touch | null = null
+    function onTouchStart(e: JSX.TouchEvent) {
+        touchStart = getSingleTouch(e)
+    }
+    // Nur Tippen zählt wie ein Klick. Wischen legt mit gewähltem Werkzeug nichts ab und hebt keine Auswahl auf.
+    function onTouchEnd(e: JSX.TouchEvent) {
+        if (touchStart && isWithinTapSlop(touchStart, e.changedTouches[0])) onClick(e)
+    }
+
     function onAdd(item: Item) {
         toolController.useDefaultTool()
         const point = coordinateHelper.currentBoardCoordinates.get()
@@ -284,6 +295,7 @@ export const BoardView = ({
         ...{
             board,
             boardElem: boardElement,
+            scrollElem: scrollElement,
             coordinateHelper,
             latestConnection,
             focus,
@@ -352,7 +364,8 @@ export const BoardView = ({
                             draggable={isFirefox ? L.view(focus, (f) => f.status !== "editing") : true}
                             ref={boardElement.set}
                             onClick={onClick}
-                            onTouchEnd={onClick}
+                            onTouchStart={onTouchStart}
+                            onTouchEnd={onTouchEnd}
                         >
                             <ListView observable={items} renderObservable={renderItem} getKey={(i) => i.id} />
 

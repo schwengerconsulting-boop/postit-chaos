@@ -16,7 +16,9 @@ export function itemCreateHandler(
     installKeyboardShortcut(plainKey("t"), () => onAdd(newText(board.get().crdt)))
 
     installDoubleClickHandler((e) => {
-        shouldCreateOnDblClick(e) && onAdd(newSimilarNote(latestNote.get()))
+        const create = shouldCreateOnDblClick(e)
+        if (create) onAdd(newSimilarNote(latestNote.get()))
+        return create
     })
 
     function shouldCreateOnDblClick(event: JSX.UIEvent) {

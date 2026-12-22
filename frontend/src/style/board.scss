@@ -65,6 +65,12 @@
             // ändert (Elemente liegen absolut, ein Anker hilft nie). Fiel vorher nicht auf, weil die Startansicht
             // oft bei Scroll-Position 0 lag, dort ankert Chrome nicht.
             overflow-anchor: none;
+            // Finger-Gesten macht das Board selbst (board-drag.ts), der Browser scrollt nicht zusätzlich mit.
+            // Auch auf den Kindern: ein Kind mit eigenem overflow (Texteditor) würde die Regel sonst aufheben.
+            &,
+            * {
+                touch-action: none;
+            }
             background: $off-board-color;
             .border-container {
                 box-sizing: content-box;

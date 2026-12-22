@@ -5,7 +5,8 @@ import { BoardCoordinateHelper } from "./board-coordinates"
 import { BoardFocus, getSelectedItemIds } from "./board-focus"
 import { boardLocked } from "./board-lock"
 import { isItemDragEnabled, isItemTouchDragEnabled } from "./item-drag-rules"
-import { isSingleTouch } from "./touchScreen"
+import { isWithinTapSlop } from "./double-tap"
+import { getSingleTouch, isSingleTouch } from "./touchScreen"
 
 export const DND_GHOST_HIDING_IMAGE = new Image()
 // https://png-pixel.com/
@@ -89,13 +90,22 @@ export function onBoardItemDrag(
         dragStartPositions = board.get()
     }
 
+    let touchStart: Touch | null = null
+    const onTouchStart = (e: TouchEvent) => {
+        touchStart = getSingleTouch(e)
+    }
     const onTouchMove = (e: TouchEvent) => {
-        e.preventDefault()
         if (isSingleTouch(e)) {
             const d = touch2Drag(e)
             const f = focus.get()
+            if (f.status !== "dragging" && touchStart && isWithinTapSlop(touchStart, e.touches[0])) {
+                e.stopPropagation() // Zittern beim Tippen: weder ziehen noch das Board schwenken
+                return
+            }
+            e.preventDefault()
             if (f.status !== "dragging") {
-                startDrag(touch2Drag(e))
+                // Ab dem Aufsetzen rechnen, sonst hinkt das Element dem Finger um die Tipp-Toleranz hinterher
+                startDrag(touchStart ? { ...d, pageX: touchStart.pageX, pageY: touchStart.pageY } : d)
             }
 
             coordinateHelper.currentPageCoordinates.set({ x: d.pageX, y: d.pageY })
@@ -147,8 +157,9 @@ export function onBoardItemDrag(
     }
 
     const onTouchEnd = (e: TouchEvent) => {
-        e.preventDefault()
-        if (isSingleTouch(e)) {
+        // Nur nach echtem Ziehen: beim Tippen muss der Klick danach noch kommen, er wählt das Element aus.
+        if (focus.get().status === "dragging") {
+            e.preventDefault()
             dragEnd(touch2DragEnd(e))
         }
     }
@@ -184,11 +195,15 @@ export function onBoardItemDrag(
     })
     touchDragEnabled.forEach((enabled) => {
         if (enabled) {
+            elem.addEventListener("touchstart", onTouchStart)
             elem.addEventListener("touchmove", onTouchMove)
             elem.addEventListener("touchend", onTouchEnd)
+            elem.addEventListener("touchcancel", onTouchEnd)
         } else {
+            elem.removeEventListener("touchstart", onTouchStart)
             elem.removeEventListener("touchmove", onTouchMove)
             elem.removeEventListener("touchend", onTouchEnd)
+            elem.removeEventListener("touchcancel", onTouchEnd)
         }
     })
 }

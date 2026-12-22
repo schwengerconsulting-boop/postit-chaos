@@ -1,23 +1,24 @@
 import { componentScope } from "harmaja"
 import * as L from "lonna"
-import { IS_TOUCHSCREEN, isSingleTouch } from "./touchScreen"
+import { doubleTapDetector } from "./double-tap"
+import { getSingleTouch, IS_TOUCHSCREEN } from "./touchScreen"
 
-export function installDoubleClickHandler(action: (e: JSX.UIEvent) => void) {
+export function installDoubleClickHandler(action: (e: JSX.UIEvent) => boolean) {
     if (IS_TOUCHSCREEN) {
-        let previousClick = 0
+        const detector = doubleTapDetector()
+        const scope = componentScope()
         L.fromEvent<JSX.TouchEvent>(window, "touchstart")
-            .pipe(L.applyScope(componentScope()))
+            .pipe(L.applyScope(scope))
             .forEach((e) => {
-                if (isSingleTouch(e)) {
-                    if (!!(e as any).PREVENT_DBL_CLICK) {
-                        return
-                    }
-                    const now = new Date().getTime()
-                    if (now - previousClick < 300) {
-                        action(e)
-                    }
-                    previousClick = now
-                }
+                const ignore = !!(e as any).PREVENT_DBL_CLICK
+                detector.touchStart(ignore ? null : getSingleTouch(e), Date.now())
+            })
+        L.fromEvent<JSX.TouchEvent>(window, "touchend")
+            .pipe(L.applyScope(scope))
+            .forEach((e) => {
+                // Nur wenn etwas angelegt wurde: keinen Klick nachreichen, er würde die neue Notiz gleich wieder
+                // abwählen. Sonst (z. B. zweimal schnell auf Zoom) muss der zweite Klick durchkommen.
+                if (detector.touchEnd(e.changedTouches[0], Date.now()) && action(e)) e.preventDefault()
             })
     } else {
         L.fromEvent<JSX.MouseEvent>(window, "dblclick")

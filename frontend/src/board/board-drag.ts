@@ -11,7 +11,7 @@ import { newConnectionCreator } from "./item-connect"
 import { DND_GHOST_HIDING_IMAGE } from "./item-drag"
 import { isBoardDragBlockedByEditing } from "./item-drag-rules"
 import { ToolController } from "./tool-selection"
-import { onSingleTouch } from "./touchScreen"
+import { getSingleTouch } from "./touchScreen"
 
 export type DragAction =
     | { action: "select"; selectedAtStart: BoardFocus }
@@ -21,6 +21,7 @@ export type DragAction =
 
 export function boardDragHandler({
     boardElem,
+    scrollElem,
     coordinateHelper,
     latestConnection,
     board,
@@ -29,6 +30,7 @@ export function boardDragHandler({
     dispatch,
 }: {
     boardElem: L.Property<HTMLElement | null>
+    scrollElem: L.Property<HTMLElement | null>
     coordinateHelper: BoardCoordinateHelper
     latestConnection: L.Property<Connection | null>
     board: L.Property<Board>
@@ -179,28 +181,47 @@ export function boardDragHandler({
             }
         }
 
-        let touchStart: Touch | null = null
-        function preventDefaultTouch(e: TouchEvent) {
-            if (e.target === boardElem.get()) {
-                e.preventDefault()
+        // Ohne preventDefault käme nach dem Berühren der Board-Fläche noch ein Klick hinterher.
+        const preventDefaultTouch = (e: TouchEvent) => {
+            if (e.target === el) e.preventDefault()
+        }
+        el.addEventListener("touchmove", preventDefaultTouch)
+        el.addEventListener("touchend", preventDefaultTouch)
+    })
+
+    // Ein Finger schwenkt das Board genau um den Fingerweg, auch vom leeren Rand neben dem Board aus. Das eigene
+    // Scrollen des Browsers ist per CSS aus (touch-action: none, board.scss), sonst liefe es auf Elementen zusätzlich
+    // mit und die Ansicht landete viel zu weit.
+    scrollElem.forEach((scroll) => {
+        if (!scroll) return
+        let previous: Touch | null = null
+        // Der Browser rundet die Scroll-Position auf ganze Pixel. Den Rest mitnehmen, sonst bleibt das Board bei
+        // langsamem Wischen (Schritte unter 1 px) hinter dem Finger zurück.
+        let restX = 0
+        let restY = 0
+        const reset = (e: TouchEvent) => {
+            const drawing = (e.target as Element | null)?.closest?.(".draw-layer")
+            previous = drawing ? null : getSingleTouch(e)
+            restX = restY = 0
+        }
+        scroll.addEventListener("touchstart", reset, true)
+        scroll.addEventListener("touchend", reset, true)
+        scroll.addEventListener("touchcancel", reset, true)
+        // Nicht in der Capture-Phase: ein gezogenes Element (item-drag.ts) stoppt das Ereignis, dann nicht schwenken.
+        scroll.addEventListener("touchmove", (e) => {
+            const touch = getSingleTouch(e)
+            if (previous && touch) {
+                const x = restX + previous.pageX - touch.pageX
+                const y = restY + previous.pageY - touch.pageY
+                const { scrollLeft, scrollTop } = scroll
+                scroll.scrollBy(x, y)
+                restX = x - (scroll.scrollLeft - scrollLeft)
+                restY = y - (scroll.scrollTop - scrollTop)
+                // Am Rand der Fläche geht es nicht weiter: nichts aufsparen, Zurückwischen greift sofort
+                if (Math.abs(restX) > 1) restX = 0
+                if (Math.abs(restY) > 1) restY = 0
+                previous = touch
             }
-        }
-        const onTouch = (e: TouchEvent) => {
-            preventDefaultTouch(e)
-            onSingleTouch(e, (touch) => {
-                if (touchStart) {
-                    const xDiff = touchStart.pageX - touch.pageX
-                    const yDiff = touchStart.pageY - touch.pageY
-                    const s = document.querySelector(".scroll-container")!
-                    s.scrollBy(xDiff, yDiff)
-                }
-                touchStart = touch
-            })
-        }
-        el.addEventListener("touchmove", onTouch)
-        el.addEventListener("touchend", (e) => {
-            preventDefaultTouch(e)
-            touchStart = null
         })
     })
 

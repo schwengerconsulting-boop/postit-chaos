@@ -61,7 +61,7 @@ export const DrawingView = ({
     latestConnection: L.Property<Connection | null>
     dispatch: Dispatch
 }) => {
-    const { selected, onClick, onTouchStart } = itemSelectionHandler(
+    const { selected, onClick } = itemSelectionHandler(
         id,
         "drawing",
         focus,
@@ -78,7 +78,6 @@ export const DrawingView = ({
             data-testid={"drawing-" + id}
             draggable={true}
             onClick={onClick}
-            onTouchStart={onTouchStart}
             ref={
                 itemDragToMove(
                     id,

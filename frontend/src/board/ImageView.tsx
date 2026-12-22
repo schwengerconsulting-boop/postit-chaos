@@ -40,7 +40,7 @@ export const ImageView = ({
     assets: AssetStore
     ansicht: L.Property<BildAnsicht>
 }) => {
-    const { selected, onClick, onTouchStart } = itemSelectionHandler(
+    const { selected, onClick } = itemSelectionHandler(
         id,
         "image",
         focus,
@@ -79,7 +79,6 @@ export const ImageView = ({
             className="image"
             data-testid={"image-" + id}
             onClick={onClick}
-            onTouchStart={onTouchStart}
             ref={
                 itemDragToMove(
                     id,

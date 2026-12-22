@@ -26,9 +26,11 @@ export const ToolIcons = {
     undo: svg(<path d="M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11" />),
     redo: svg(<path d="M15 14l5-5-5-5M20 9H9.5a5.5 5.5 0 000 11H13" />),
     duplicate: svg(<path d="M8 8h12v12H8z M16 8V4H4v12h4" />),
-    lockClosed: svg(<path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 017 0v3" />),
-    lockOpen: svg(<path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 016.8-1.2" />),
-    collapse: svg(<path d="M14 6l-6 6 6 6" />),
-    expand: svg(<path d="M10 6l6 6-6 6" />),
+    // Umschalter als Funktion: ein einmal ausgetauschtes Element lässt sich nicht wieder einsetzen (harmaja
+    // „Component re-mount not supported“), das Schloss ging dadurch nur einmal auf.
+    lockClosed: () => svg(<path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 017 0v3" />),
+    lockOpen: () => svg(<path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 016.8-1.2" />),
+    collapse: () => svg(<path d="M14 6l-6 6 6 6" />),
+    expand: () => svg(<path d="M10 6l6 6-6 6" />),
     trash: svg(<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />),
 }

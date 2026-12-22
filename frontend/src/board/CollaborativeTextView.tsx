@@ -20,6 +20,8 @@ import { BoardFocus } from "./board-focus"
 import { fitEditorToNote } from "./collaborativeFontSize"
 import { itemTextColor } from "./contrasting-color"
 import { preventDoubleClick } from "./double-click"
+import { isWithinTapSlop } from "./double-tap"
+import { getSingleTouch } from "./touchScreen"
 import PasteLinkOverText from "./quillPasteLinkOverText"
 import ClickableLink from "./quillClickableLink"
 import { openLinkDialog, registerEditor, unregisterEditor } from "./link-tools"
@@ -169,7 +171,7 @@ export function CollaborativeTextView({
         }
     })
 
-    let touchMoves = 0
+    let touchStart: { pageX: number; pageY: number } | null = null
 
     return (
         <div
@@ -207,12 +209,11 @@ export function CollaborativeTextView({
             }}
             onTouchStart={(e) => {
                 preventDoubleClick(e)
-                touchMoves = 0
+                touchStart = getSingleTouch(e)
             }}
-            onTouchMove={() => touchMoves++}
-            onTouchEnd={() => {
-                if (touchMoves === 0) {
-                    // This is a way to detect a tap (vs swipe)
+            onTouchEnd={(e) => {
+                // Tippen (kein Wischen) auf ein schon ausgewähltes Element: Tastatur öffnen. Das erste Tippen wählt nur aus.
+                if (touchStart && isWithinTapSlop(touchStart, e.changedTouches[0]) && itemFocus.get() !== "none") {
                     quillEditor.get()?.focus()
                 }
             }}

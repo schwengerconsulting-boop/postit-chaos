@@ -124,7 +124,7 @@ export const MainToolBar = ({
                 data-testid="tool-toggle"
                 onClick={() => toolbarCollapsed.modify((c) => !c)}
             >
-                {L.view(toolbarCollapsed, (c) => (c ? ToolIcons.expand : ToolIcons.collapse))}
+                {L.view(toolbarCollapsed, (c) => (c ? ToolIcons.expand() : ToolIcons.collapse()))}
             </button>
             <button
                 type="button"
@@ -135,7 +135,7 @@ export const MainToolBar = ({
                 data-testid="tool-lock"
                 onClick={() => boardLocked.modify((l) => !l)}
             >
-                {L.view(boardLocked, (l) => (l ? ToolIcons.lockClosed : ToolIcons.lockOpen))}
+                {L.view(boardLocked, (l) => (l ? ToolIcons.lockClosed() : ToolIcons.lockOpen()))}
             </button>
             <span className="wb-sep" />
             {simple("select", t("tool.select"), "V", ToolIcons.select)}

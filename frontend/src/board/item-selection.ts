@@ -6,7 +6,6 @@ import { BoardCoordinateHelper } from "./board-coordinates"
 import { BoardFocus, getSelectedConnectionIds, getSelectedItemIds } from "./board-focus"
 import { isConnectionAttachmentPoint, startConnecting } from "./item-connect"
 import { ToolController } from "./tool-selection"
-import { isSingleTouch } from "./touchScreen"
 
 export function itemSelectionHandler(
     id: string,
@@ -28,12 +27,9 @@ export function itemSelectionHandler(
 
     const selected = L.view(itemFocus, (s) => s !== "none")
 
-    function onTouchStart(e: JSX.TouchEvent) {
-        if (isSingleTouch(e)) {
-            onClick(e)
-        }
-    }
-    function onClick(e: JSX.MouseEvent | JSX.TouchEvent) {
+    // Auch am Handy nur über den Klick (kommt nach dem Tippen, nicht nach dem Wischen). Auswählen schon beim
+    // Berühren hieße: Wischen wählt aus, der zweite Wischer öffnet den Editor samt Tastatur.
+    function onClick(e: JSX.MouseEvent) {
         const f = focus.get()
         const selectedIds = getSelectedItemIds(f)
         const tool = toolController.tool.get()
@@ -64,6 +60,5 @@ export function itemSelectionHandler(
         itemFocus,
         selected,
         onClick,
-        onTouchStart,
     }
 }

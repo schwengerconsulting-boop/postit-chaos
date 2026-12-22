@@ -1,4 +1,7 @@
 import { h } from "harmaja"
+import { preventDoubleClick } from "./double-click"
+import { isWithinTapSlop } from "./double-tap"
+import { getSingleTouch } from "./touchScreen"
 import * as L from "lonna"
 import { AccessLevel, Board, canWrite, getItemBackground, TextItem } from "../../../common/src/domain"
 import { emptySet } from "../../../common/src/sets"
@@ -59,10 +62,23 @@ export function TextView({
         coordinateHelper,
         element,
     )
+    let touchStart: Touch | null = null
     return (
         <span
             className="text"
             onDoubleClick={(e) => e.stopPropagation()}
+            onTouchStart={(e) => {
+                preventDoubleClick(e)
+                touchStart = getSingleTouch(e)
+            }}
+            onTouchEnd={(e) => {
+                // Zweites Tippen (Element ist schon ausgewählt) bearbeitet. Fokus sofort setzen, nicht erst nach dem
+                // Klick per Timer: das iPhone öffnet die Tastatur nur direkt in der Berührung.
+                const tap = touchStart && isWithinTapSlop(touchStart, e.changedTouches[0])
+                if (!tap || itemFocus.get() !== "selected" || !canWrite(accessLevel.get())) return
+                setEditing(true)
+                element.get()?.querySelector<HTMLElement>(".editable")?.focus()
+            }}
             style={L.combineTemplate({ fontSize, color })}
         >
             <HTMLEditableSpan
