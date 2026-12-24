@@ -122,3 +122,4 @@ Provided as is, without warranty. You run your own instance and are responsible 
 ## Known issues
 
 - `npm audit` reports one moderate issue in quill 1.3.7 (XSS in HTML export, which is not used). Quill 2 is not compatible with `y-quill`.
+- It also reports moderate denial-of-service issues in glob/minimatch. These only process the project's own file patterns (build, database migrations), never user input.
